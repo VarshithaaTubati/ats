@@ -1,3 +1,4 @@
+/*
 import { NextResponse } from "next/server";
 import { supabase } from "../../../lib/supabaseClient";
 
@@ -103,4 +104,136 @@ export async function GET(req) {
   }
 
   return NextResponse.json({ applicants: data }, { status: 200 });
+}
+*/
+
+import { NextResponse } from "next/server";
+import { supabase } from "../../../lib/supabaseClient";
+
+/* =========================
+   POST - Create Applicant
+========================= */
+export async function POST(req) {
+  try {
+    const body = await req.json();
+
+    const {
+      full_name,
+      date_of_birth,
+      email,
+      phone,
+      highest_degree,
+      years_of_experience,
+      preferred_course,
+      skills,        // expects array: ["Python", "SQL"]
+      education,
+      experience,
+      comments
+    } = body;
+
+    /* 1️⃣ Required field validation */
+    if (!full_name || !email) {
+      return NextResponse.json(
+        { error: "Full name and email are required" },
+        { status: 400 }
+      );
+    }
+
+    /* 2️⃣ Email format validation */
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email)) {
+      return NextResponse.json(
+        { error: "Invalid email format" },
+        { status: 400 }
+      );
+    }
+
+    /* 3️⃣ Years of experience validation */
+    if (
+      years_of_experience !== undefined &&
+      typeof years_of_experience !== "number"
+    ) {
+      return NextResponse.json(
+        { error: "Years of experience must be a number" },
+        { status: 400 }
+      );
+    }
+
+    /* 4️⃣ Skills validation (must be array if present) */
+    if (skills && !Array.isArray(skills)) {
+      return NextResponse.json(
+        { error: "Skills must be an array" },
+        { status: 400 }
+      );
+    }
+
+    /* 5️⃣ Insert into Supabase */
+    const { data, error } = await supabase
+      .from("applicants")
+      .insert([
+        {
+          full_name,
+          date_of_birth,
+          email,
+          phone,
+          highest_degree,
+          years_of_experience,
+          preferred_course,
+          skills,        // real-time skills from frontend
+          education,
+          experience,
+          comments
+        }
+      ])
+      .select();
+
+    if (error) {
+      return NextResponse.json(
+        { error: error.message },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json(
+      { applicant: data[0] },
+      { status: 201 }
+    );
+
+  } catch (err) {
+    return NextResponse.json(
+      { error: "Invalid request body" },
+      { status: 400 }
+    );
+  }
+}
+
+/* =========================
+   GET - Fetch Applicants
+========================= */
+export async function GET(req) {
+  const apiKey = req.headers.get("x-api-key");
+
+  if (apiKey !== process.env.ADMIN_API_KEY) {
+    return NextResponse.json(
+      { error: "Unauthorized access" },
+      { status: 401 }
+    );
+  }
+
+  const { data, error } = await supabase
+    .from("applicants")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    return NextResponse.json(
+      { error: error.message },
+      { status: 500 }
+    );
+  }
+
+  return NextResponse.json(
+    { applicants: data },
+    { status: 200 }
+  );
 }
